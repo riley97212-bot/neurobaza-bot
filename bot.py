@@ -1,15 +1,12 @@
 import os
-import re
 import json
 import random
 import requests
 from groq import Groq
 
 CHANNEL_ID = "@neurobaza_ai_news"
-RAW_TOKEN = os.environ["TG_TOKEN"]
-match = re.search(r"\d+:[A-Za-z0-9_-]+", RAW_TOKEN)
-TG_TOKEN = match.group(0) if match else RAW_TOKEN.strip()
-GROQ_API_KEY = os.environ["GROQ_API_KEY"].strip()
+TG_TOKEN = os.environ.get("TG_TOKEN", "").strip()
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 HISTORY_FILE = "posted.json"
 
 TOPICS = [
@@ -75,7 +72,14 @@ def generate_post(topic, recent_titles):
     return chat_completion.choices[0].message.content.strip()
 
 def send_to_telegram(text):
-    url = "https://telegram.org" + TG_TOKEN + "/sendMessage"
+    print("Длина токена TG_TOKEN:", len(TG_TOKEN))
+    print("Есть ли двоеточие в токене:", ":" in TG_TOKEN)
+    print("Начинается ли токен с http или @:", TG_TOKEN.startswith(("http", "@", "/")))
+    
+    host = "api.telegram.org"
+    path = f"/bot{TG_TOKEN}/sendMessage"
+    url = f"https://{host}{path}"
+    
     payload = {
         "chat_id": CHANNEL_ID,
         "text": text,
