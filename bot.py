@@ -1,11 +1,14 @@
 import os
+import re
 import json
 import random
 import requests
 from groq import Groq
 
 CHANNEL_ID = "@neurobaza_ai_news"
-TG_TOKEN = os.environ["TG_TOKEN"].strip()
+RAW_TOKEN = os.environ["TG_TOKEN"]
+match = re.search(r"\d+:[A-Za-z0-9_-]+", RAW_TOKEN)
+TG_TOKEN = match.group(0) if match else RAW_TOKEN.strip()
 GROQ_API_KEY = os.environ["GROQ_API_KEY"].strip()
 HISTORY_FILE = "posted.json"
 
@@ -31,13 +34,10 @@ def save_history(history):
 
 def get_working_model(client):
     models = client.models.list().data
-    # Фильтруем только текстовые модели (исключаем whisper для аудио и guard для модерации)
     text_models = [
         m.id for m in models 
         if "whisper" not in m.id.lower() and "guard" not in m.id.lower() and "tts" not in m.id.lower()
     ]
-    print(f"Доступные модели Groq: {text_models}")
-    # Предпочитаем крупные модели (70b / llama / qwen / gemma), иначе берём первую доступную
     for preferred in ["70b", "llama", "qwen", "gemma", "mixtral"]:
         for m_id in text_models:
             if preferred in m_id.lower():
