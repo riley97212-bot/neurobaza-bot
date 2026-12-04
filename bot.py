@@ -1,7 +1,6 @@
 import os
 import json
 import random
-import urllib.parse
 import requests
 from groq import Groq
 
@@ -11,13 +10,13 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 HISTORY_FILE = "posted.json"
 
 TOPICS = [
-    "Полезный лайфхак или скрытая функция в современных нейросетях, которая экономит время в работе или учёбе",
-    "Обзор полезной нейросети для генерации картинок, видео, звука или презентаций (название и как применять)",
-    "Готовый мощный промпт (запрос) для нейросети на каждый день с примером использования",
-    "Важный тренд в мире искусственного интеллекта: как ИИ-агенты и нейросети меняют профессии и бизнес",
-    "Сравнение подходов к работе с нейросетями: как получать точные ответы с первого раза",
-    "Необычный способ использования нейросетей в быту: планирование бюджета, изучение языков, рецепты или спорт",
-    "Разбор частой ошибки при общении с ИИ и как её исправить"
+    ("Полезный лайфхак или скрытая функция в современных нейросетях, которая экономит часы работы или учёбы", "artificial intelligence"),
+    ("Подробный обзор крутой нейросети для генерации картинок, видео, звука или презентаций (название, фишки и пошагово как применять)", "digital art"),
+    ("Готовый мощный промпт (запрос) для нейросети с разбором, как его настроить под свои задачи", "computer code"),
+    ("Важный тренд в мире искусственного интеллекта: как ИИ-агенты и нейросети меняют профессии и бизнес", "robot"),
+    ("Разбор продвинутой техники общения с нейросетями (например, Chain-of-Thought или ролевой промптинг) с примерами", "neural network"),
+    ("Необычный и практичный способ использования нейросетей в быту: финансы, изучение языков, здоровье или планирование", "smartphone technology"),
+    ("Разбор 3 частых ошибок при работе с ИИ и как их исправить, чтобы получать идеальный результат", "futuristic technology")
 ]
 
 def load_history():
@@ -42,7 +41,7 @@ def get_working_model(client):
                 return m_id
     return text_models[0]
 
-def generate_post_and_image_prompt(topic, recent_titles):
+def generate_post(topic, recent_titles):
     client = Groq(api_key=GROQ_API_KEY)
     model_name = get_working_model(client)
     print("Использую модель: " + model_name)
@@ -51,19 +50,20 @@ def generate_post_and_image_prompt(topic, recent_titles):
     
     prompt = f"""
     Ты — главный редактор популярного Telegram-канала «НейроБаза | ИИ новости».
-    Напиши уникальный, практичный и увлекательный пост для подписчиков на тему:
+    Напиши развёрнутый, глубокий, очень полезный и красиво оформленный пост на тему:
     «{topic}»
 
     НЕ повторяй темы и заголовки этих недавних постов:
     {avoid_text}
 
-    Правила оформления поста:
-    1. Сделай цепляющий заголовок с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
-    2. Пиши живым, простым языком («на пальцах»), без воды и канцелярита. Разбей текст на 3 коротких абзаца.
-    3. Дай реальную пользу: конкретный инструмент, совет или пример промпта (выдели промпт тегом <code>текст промпта</code>).
-    4. Используй ТОЛЬКО HTML-теги <b></b>, <i></i> и <code></code>. Запрещено использовать Markdown (** или #).
-    5. ВАЖНО: Длина всего текста поста должна быть строго 550–800 символов (чтобы поместиться в подпись к картинке в Telegram). Без хэштегов и ссылок в конце.
-    6. В самом конце с новой строки добавь разделитель ===IMAGE=== и напиши короткий промпт на АНГЛИЙСКОМ языке (8–12 слов) для генерации красивой, стильной, футуристичной иллюстрации к этому посту (например: futuristic neon brain glowing with data streams, digital art, 4k).
+    Строгие правила структуры и красивого оформления (HTML):
+    1. Заголовок: 1 яркий эмодзи + цепляющий заголовок в теге <b>...</b>. После заголовка пустая строка.
+    2. Вступление: 2–3 живых предложения, цепляющих внимание читателя («на пальцах», без воды).
+    3. Основная часть: структурированный разбор с подзаголовками (через <b>...</b>) и аккуратными списками с эмодзи или символом ▸.
+    4. Практический блок: выдели главный вывод, лайфхак или инсайт в красивую цитату через тег <blockquote>...</blockquote>. Если даёшь пример промпта — оберни его в тег <code>...</code>, чтобы читатель мог скопировать его одним нажатием.
+    5. Используй ТОЛЬКО HTML-теги: <b></b>, <i></i>, <code></code>, <blockquote></blockquote>. Категорически запрещено использовать Markdown (**, ##, ```).
+    6. Длина поста: от 1300 до 1900 символов (текст должен быть насыщенным, экспертным и читаться на одном дыхании).
+    7. Не добавляй хэштеги и ссылки в конце — подпись канала добавится автоматически.
     """
     
     chat_completion = client.chat.completions.create(
@@ -71,85 +71,84 @@ def generate_post_and_image_prompt(topic, recent_titles):
         model=model_name,
         temperature=0.85,
     )
-    full_response = chat_completion.choices[0].message.content.strip()
+    text = chat_completion.choices[0].message.content.strip()
     
-    if "===IMAGE===" in full_response:
-        parts = full_response.split("===IMAGE===")
-        post_text = parts[0].strip()
-        image_prompt = parts[1].strip().replace("\n", " ")
-    else:
-        post_text = full_response
-        image_prompt = "futuristic artificial intelligence glowing neon technology abstract digital art"
-        
-    return post_text, image_prompt
+    # Добавляем аккуратную фирменную подпись канала в конце
+    footer = '\n\n━━━━━━━━━━━━━━\n🧠 <b>НейроБаза</b> — <a href="https://t.me">подписаться</a>'
+    return text + footer
 
-def download_image(image_prompt):
-    encoded_prompt = urllib.parse.quote(image_prompt)
-    seed = random.randint(1, 999999)
-    image_url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&seed={seed}&nologo=true"
-    print("Генерирую картинку по запросу: " + image_prompt)
+def get_free_image_url(keyword):
+    api_url = "https://wikimedia.org"
+    params = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": f"filetype:bitmap {keyword}",
+        "gsrnamespace": 6,
+        "gsrlimit": 20,
+        "prop": "imageinfo",
+        "iiprop": "url",
+        "iiurlwidth": 1000,
+        "format": "json"
+    }
+    headers = {"User-Agent": "NeuroBazaBot/1.0 (https://t.me)"}
     
-    resp = requests.get(image_url, timeout=45)
-    if resp.ok and len(resp.content) > 5000:
-        with open("post_image.jpg", "wb") as f:
-            f.write(resp.content)
-        return True
-    return False
-
-def send_to_telegram(text, has_image):
-    host = "api.telegram.org"
+    resp = requests.get(api_url, params=params, headers=headers, timeout=20)
+    data = resp.json()
+    pages = list(data.get("query", {}).get("pages", {}).values())
+    random.shuffle(pages)
     
-    # Если есть картинка и текст не длиннее 1000 символов — отправляем фото с подписью
-    if has_image and len(text) <= 1000:
-        url = f"https://{host}/bot{TG_TOKEN}/sendPhoto"
-        with open("post_image.jpg", "rb") as photo:
-            response = requests.post(
-                url,
-                data={"chat_id": CHANNEL_ID, "caption": text, "parse_mode": "HTML"},
-                files={"photo": photo},
-                timeout=30
-            )
-        if response.ok:
-            return
-        print("Не удалось отправить фото, пробую текстом: " + response.text)
+    for page in pages:
+        info = page.get("imageinfo", [{}])[0]
+        img_url = info.get("thumburl") or info.get("url")
+        if img_url and img_url.lower().endswith((".jpg", ".jpeg", ".png")):
+            print("Найдена ссылка на картинку:", img_url)
+            return img_url
+    return None
 
-    # Запасной вариант: отправка только текстом
-    url = f"https://{host}/bot{TG_TOKEN}/sendMessage"
+def send_to_telegram(text, image_url):
+    url = f"https://telegram.org{TG_TOKEN}/sendMessage"
     payload = {
         "chat_id": CHANNEL_ID,
         "text": text,
         "parse_mode": "HTML"
     }
+    
+    # Подключаем большую картинку через предпросмотр без ограничения в 1024 символа
+    if image_url:
+        payload["link_preview_options"] = {
+            "is_disabled": False,
+            "url": image_url,
+            "prefer_large_media": True,
+            "show_above_text": True
+        }
+        
     response = requests.post(url, json=payload, timeout=20)
     if not response.ok:
-        print("Ошибка Telegram API: " + response.text)
-    response.raise_for_status()
+        print("Ошибка Telegram API:", response.text)
+        # Если картинка не подгрузилась по ссылке, отправляем просто красивый длинный текст
+        payload.pop("link_preview_options", None)
+        response = requests.post(url, json=payload, timeout=20)
+        response.raise_for_status()
 
 def main():
     history = load_history()
-    topic = random.choice(TOPICS)
+    topic, img_keyword = random.choice(TOPICS)
     print("Выбрана рубрика: " + topic)
     
-    post_text, image_prompt = generate_post_and_image_prompt(topic, history)
+    post_text = generate_post(topic, history)
     first_line = post_text.split("\n")[0]
-    print("Сгенерирован пост: " + first_line)
+    print(f"Сгенерирован длинный пост ({len(post_text)} симв.): {first_line}")
     
-    has_image = False
+    image_url = None
     try:
-        has_image = download_image(image_prompt)
-        print("Картинка успешно создана:", has_image)
+        image_url = get_free_image_url(img_keyword)
     except Exception as e:
-        print("Ошибка генерации картинки (пост выйдет текстом):", e)
+        print("Ошибка поиска картинки:", e)
     
-    send_to_telegram(post_text, has_image)
-    
-    # Удаляем временный файл картинки, чтобы не засорять репозиторий
-    if os.path.exists("post_image.jpg"):
-        os.remove("post_image.jpg")
-        
+    send_to_telegram(post_text, image_url)
     history.append(first_line)
     save_history(history)
-    print("УСПЕХ! Пост с картинкой опубликован в Telegram!")
+    print("УСПЕХ! Длинный красиво оформленный пост опубликован!")
 
 if __name__ == "__main__":
     main()
