@@ -5,8 +5,8 @@ import requests
 from groq import Groq
 
 CHANNEL_ID = "@neurobaza_ai_news"
-TG_TOKEN = os.environ["TG_TOKEN"]
-GROQ_API_KEY = os.environ["GROQ_API_KEY"]
+TG_TOKEN = os.environ["TG_TOKEN"].strip()
+GROQ_API_KEY = os.environ["GROQ_API_KEY"].strip()
 HISTORY_FILE = "posted.json"
 
 TOPICS = [
