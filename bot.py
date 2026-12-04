@@ -47,7 +47,7 @@ def get_working_model(client):
 def generate_post(topic, recent_titles):
     client = Groq(api_key=GROQ_API_KEY)
     model_name = get_working_model(client)
-    print(f"Использую модель: {model_name}")
+    print("Использую модель: " + model_name)
     
     avoid_text = "\n".join(recent_titles[-15:]) if recent_titles else "Пока постов не было"
     
@@ -75,7 +75,7 @@ def generate_post(topic, recent_titles):
     return chat_completion.choices[0].message.content.strip()
 
 def send_to_telegram(text):
-    url = f"https://telegram.org{TG_TOKEN}/sendMessage"
+    url = "https://telegram.org" + TG_TOKEN + "/sendMessage"
     payload = {
         "chat_id": CHANNEL_ID,
         "text": text,
@@ -83,17 +83,17 @@ def send_to_telegram(text):
     }
     response = requests.post(url, json=payload, timeout=20)
     if not response.ok:
-        print(f"Ошибка Telegram API: {response.text}")
+        print("Ошибка Telegram API: " + response.text)
     response.raise_for_status()
 
 def main():
     history = load_history()
     topic = random.choice(TOPICS)
-    print(f"Выбрана рубрика: {topic}")
+    print("Выбрана рубрика: " + topic)
     
     post_text = generate_post(topic, history)
     first_line = post_text.split("\n")[0]
-    print(f"Сгенерирован пост: {first_line}")
+    print("Сгенерирован пост: " + first_line)
     
     send_to_telegram(post_text)
     history.append(first_line)
