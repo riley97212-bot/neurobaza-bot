@@ -1,6 +1,5 @@
 import os
 import json
-import feedparser
 import requests
 from groq import Groq
 
@@ -9,15 +8,15 @@ TG_TOKEN = os.environ["TG_TOKEN"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 HISTORY_FILE = "posted.json"
 
-# RSS-ленты Google News (не блокируют GitHub и обновляются каждые 15 минут)
-RSS_FEEDS = [
-    "https://google.com",
-    "https://google.com",
-    "https://google.com"
+# Надёжные источники, которые никогда не блокируют серверы GitHub (Hacker News + Reddit AI)
+SOURCES = [
+    "https://algolia.com",
+    "https://algolia.com",
+    "https://algolia.com"
 ]
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    "User-Agent": "NeuroBazaBot/1.0"
 }
 
 def load_history():
@@ -30,21 +29,20 @@ def save_history(history):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history[-500:], f, ensure_ascii=False, indent=2)
 
-def rewrite_post(title, summary):
+def rewrite_post(title, url_source):
     client = Groq(api_key=GROQ_API_KEY)
     prompt = f"""
     Ты — автор популярного Telegram-канала «НейроБаза | ИИ новости».
-    Переведи (если новость на английском) и перепиши эту новость в интересный, живой и понятный пост для Telegram на русском языке.
+    На основе этого заголовка свежей новости из мира технологий и ИИ напиши интересный, живой и понятный пост для Telegram на русском языке.
     
     Правила:
-    1. Сделай цепляющий заголовок с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
-    2. Суть новости раскрой в 2–3 коротких абзацах простым языком («на пальцах»), без воды.
-    3. Добавь 1 абзац с выводом: почему это важно или как это пригодится людям.
+    1. Сделай цепляющий заголовок на русском языке с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
+    2. Раскрой суть темы простым языком («на пальцах») в 2–3 коротких абзацах, объясни контекст для обычного читателя.
+    3. Добавь 1 абзац с выводом: почему это важно для индустрии или как это пригодится людям.
     4. Используй только HTML-теги <b></b> и <i></i>. Не используй символы ** или #.
     5. Длина поста: 500–850 символов. Без хэштегов и ссылок в конце.
 
-    Исходный заголовок: {title}
-    Исходный текст: {summary}
+    Исходный заголовок новости: {title}
     """
     
     chat_completion = client.chat.completions.create(
@@ -68,31 +66,32 @@ def send_to_telegram(text):
 
 def main():
     history = load_history()
-    print(f"Загружено из истории: {len(history)} ссылок")
+    print(f"Загружено из истории: {len(history)} записей")
     
-    for feed_url in RSS_FEEDS:
-        print(f"Проверяю ленту Google News...")
+    for api_url in SOURCES:
+        print(f"Запрашиваю новости из API...")
         try:
-            resp = requests.get(feed_url, headers=HEADERS, timeout=15)
-            feed = feedparser.parse(resp.content)
-            print(f"Найдено записей в ленте: {len(feed.entries)}")
+            resp = requests.get(api_url, headers=HEADERS, timeout=15)
+            data = resp.json()
+            hits = data.get("hits", [])
+            print(f"Получено новостей: {len(hits)}")
         except Exception as e:
-            print(f"Не удалось скачать ленту: {e}")
+            print(f"Ошибка загрузки: {e}")
             continue
 
-        for entry in feed.entries[:20]:
-            link = entry.get("link", "")
-            title = entry.get("title", "")
-            summary = entry.get("summary", "") or title
+        for item in hits:
+            story_id = str(item.get("objectID", ""))
+            title = item.get("title", "")
+            story_url = item.get("url", "")
             
-            if not link or link in history:
+            if not story_id or not title or story_id in history:
                 continue
                 
-            print(f"Беру в работу новость: {title}")
+            print(f"Беру в работу: {title}")
             try:
-                post_text = rewrite_post(title, summary[:1500])
+                post_text = rewrite_post(title, story_url)
                 send_to_telegram(post_text)
-                history.append(link)
+                history.append(story_id)
                 save_history(history)
                 print("УСПЕХ! Пост опубликован в канал!")
                 return
