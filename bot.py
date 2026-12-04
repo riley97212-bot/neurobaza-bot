@@ -1,5 +1,7 @@
 import os
 import json
+import urllib.request
+import xml.etree.ElementTree as ET
 import requests
 from groq import Groq
 
@@ -7,11 +9,6 @@ CHANNEL_ID = "@neurobaza_ai_news"
 TG_TOKEN = os.environ["TG_TOKEN"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 HISTORY_FILE = "posted.json"
-
-HEADERS = {
-    "User-Agent": "NeuroBazaBot/1.0",
-    "Accept": "application/vnd.github.v3+json"
-}
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -23,23 +20,22 @@ def save_history(history):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history[-500:], f, ensure_ascii=False, indent=2)
 
-def rewrite_post(title, description):
+def rewrite_post(title, summary):
     client = Groq(api_key=GROQ_API_KEY)
     prompt = f"""
     Ты — автор популярного Telegram-канала «НейроБаза | ИИ новости».
-    На основе информации о новом трендовом ИИ-проекте или инструменте напиши интересный, живой и понятный пост для Telegram на русском языке.
+    Переведи и перепиши это открытие/новость из мира искусственного интеллекта в живой, захватывающий и понятный пост для Telegram на русском языке.
     
     Правила:
-    1. Сделай цепляющий заголовок на русском языке с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
-    2. Объясни простым языком («на пальцах»), что это за нейросеть или инструмент и что он умеет делать.
-    3. Добавь 1 абзац с выводом: кому и как это пригодится в работе или жизни.
-    4. Используй только HTML-теги <b></b> и <i></i>. Не используй символы ** или #.
+    1. Цепляющий заголовок с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
+    2. Суть простым языком («на пальцах») в 2–3 коротких абзацах, без сложных терминов.
+    3. 1 абзац с выводом: как это изменит технологии или пригодится обычным людям в будущем.
+    4. Используй только HTML-теги <b></b> и <i></i>. Не используй ** или #.
     5. Длина поста: 500–850 символов. Без хэштегов и ссылок в конце.
 
-    Название проекта: {title}
-    Описание: {description}
+    Заголовок: {title}
+    Описание: {summary}
     """
-    
     chat_completion = client.chat.completions.create(
         messages=[{"role": "user", "content": prompt}],
         model="llama-3.3-70b-versatile",
@@ -49,54 +45,38 @@ def rewrite_post(title, description):
 
 def send_to_telegram(text):
     url = f"https://telegram.org{TG_TOKEN}/sendMessage"
-    payload = {
-        "chat_id": CHANNEL_ID,
-        "text": text,
-        "parse_mode": "HTML"
-    }
+    payload = {"chat_id": CHANNEL_ID, "text": text, "parse_mode": "HTML"}
     response = requests.post(url, json=payload)
     if not response.ok:
-        print(f"Ошибка Telegram API: {response.text}")
+        print(f"Ошибка Telegram: {response.text}")
     response.raise_for_status()
 
 def main():
     history = load_history()
-    print(f"Загружено из истории: {len(history)} записей")
+    url = "http://arxiv.org"
+    print("Скачиваю свежие данные из arXiv AI...")
     
-    # Прямой запрос к официальному API GitHub для поиска свежих ИИ-проектов
-    api_url = "https://github.com"
-    
-    print("Запрашиваю свежие ИИ-проекты из GitHub API...")
-    try:
-        resp = requests.get(api_url, headers=HEADERS, timeout=15)
-        resp.raise_for_status()
-        items = resp.json().get("items", [])
-        print(f"Получено проектов: {len(items)}")
-    except Exception as e:
-        print(f"Ошибка загрузки: {e}")
-        return
+    xml_data = urllib.request.urlopen(url, timeout=20).read()
+    root = ET.fromstring(xml_data)
+    ns = {"atom": "http://w3.org"}
+    entries = root.findall("atom:entry", ns)
+    print(f"Получено записей: {len(entries)}")
 
-    for item in items:
-        repo_id = str(item.get("id", ""))
-        name = item.get("name", "")
-        desc = item.get("description") or ""
-        
-        # Пропускаем проекты без описания или уже опубликованные
-        if not repo_id or not desc or len(desc) < 20 or repo_id in history:
+    for entry in entries:
+        entry_id = entry.find("atom:id", ns).text.strip()
+        title = entry.find("atom:title", ns).text.strip().replace("\n", " ")
+        summary = entry.find("atom:summary", ns).text.strip().replace("\n", " ")
+
+        if entry_id in history:
             continue
-            
-        print(f"Беру в работу: {name} - {desc}")
-        try:
-            post_text = rewrite_post(name, desc)
-            send_to_telegram(post_text)
-            history.append(repo_id)
-            save_history(history)
-            print("УСПЕХ! Пост опубликован в канал!")
-            return
-        except Exception as e:
-            print(f"Ошибка при обработке или отправке: {e}")
 
-    print("Подходящих новых проектов пока не найдено.")
+        print(f"Публикую: {title}")
+        post_text = rewrite_post(title, summary[:1500])
+        send_to_telegram(post_text)
+        history.append(entry_id)
+        save_history(history)
+        print("ГОТОВО! Пост отправлен в Telegram!")
+        return
 
 if __name__ == "__main__":
     main()
