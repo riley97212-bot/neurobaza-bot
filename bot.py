@@ -9,19 +9,11 @@ TG_TOKEN = os.environ["TG_TOKEN"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 HISTORY_FILE = "posted.json"
 
+# RSS-ленты Google News (не блокируют GitHub и обновляются каждые 15 минут)
 RSS_FEEDS = [
-    "https://habr.com",
-    "https://3dnews.ru",
-    "https://ixbt.com",
-    "https://techcrunch.com",
-    "https://theverge.com",
-    "https://venturebeat.com"
-]
-
-AI_KEYWORDS = [
-    "ии", "нейросет", "gpt", "ai", "openai", "claude", "gemini", 
-    "llm", "midjourney", "sora", "deepseek", "искусственн", 
-    "artificial intelligence", "machine learning", "chatgpt", "anthropic"
+    "https://google.com",
+    "https://google.com",
+    "https://google.com"
 ]
 
 HEADERS = {
@@ -79,37 +71,35 @@ def main():
     print(f"Загружено из истории: {len(history)} ссылок")
     
     for feed_url in RSS_FEEDS:
-        print(f"Проверяю ленту: {feed_url}")
+        print(f"Проверяю ленту Google News...")
         try:
             resp = requests.get(feed_url, headers=HEADERS, timeout=15)
             feed = feedparser.parse(resp.content)
             print(f"Найдено записей в ленте: {len(feed.entries)}")
         except Exception as e:
-            print(f"Не удалось скачать ленту {feed_url}: {e}")
+            print(f"Не удалось скачать ленту: {e}")
             continue
 
-        for entry in feed.entries[:15]:
+        for entry in feed.entries[:20]:
             link = entry.get("link", "")
             title = entry.get("title", "")
-            summary = entry.get("summary", "")
+            summary = entry.get("summary", "") or title
             
             if not link or link in history:
                 continue
                 
-            full_text = (title + " " + summary).lower()
-            if any(word in full_text for word in AI_KEYWORDS):
-                print(f"Подходящая новость найдена: {title}")
-                try:
-                    post_text = rewrite_post(title, summary[:1500])
-                    send_to_telegram(post_text)
-                    history.append(link)
-                    save_history(history)
-                    print("УСПЕХ! Пост опубликован в канал!")
-                    return
-                except Exception as e:
-                    print(f"Ошибка при обработке или отправке: {e}")
+            print(f"Беру в работу новость: {title}")
+            try:
+                post_text = rewrite_post(title, summary[:1500])
+                send_to_telegram(post_text)
+                history.append(link)
+                save_history(history)
+                print("УСПЕХ! Пост опубликован в канал!")
+                return
+            except Exception as e:
+                print(f"Ошибка при обработке или отправке: {e}")
 
-    print("Свежих новостей по теме ИИ пока не найдено.")
+    print("Свежих новостей пока не найдено.")
 
 if __name__ == "__main__":
     main()
