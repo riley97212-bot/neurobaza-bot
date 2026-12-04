@@ -1,7 +1,6 @@
 import os
 import json
-import urllib.request
-import xml.etree.ElementTree as ET
+import random
 import requests
 from groq import Groq
 
@@ -9,6 +8,17 @@ CHANNEL_ID = "@neurobaza_ai_news"
 TG_TOKEN = os.environ["TG_TOKEN"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 HISTORY_FILE = "posted.json"
+
+# Разнообразные рубрики для канала «НейроБаза | ИИ новости»
+TOPICS = [
+    "Полезный лайфхак или скрытая функция в ChatGPT, Claude или Gemini, которая экономит время в работе или учёбе",
+    "Обзор крутой бесплатной нейросети для генерации картинок, видео, звука или презентаций (укажи название и как пользоваться)",
+    "Готовый мощный промпт (запрос) для нейросети на каждый день с примером, как его применять",
+    "Важный тренд в мире искусственного интеллекта в 2026 году: как ИИ-агенты и нейросети меняют профессии и бизнес",
+    "Сравнение двух популярных нейросетей: какую лучше выбрать для текстов, кода или картинок и почему",
+    "Необычный способ использования нейросетей в повседневной жизни: планирование бюджета, изучение языков, рецепты или спорт",
+    "Разбор частой ошибки при общении с нейросетями и как её исправить, чтобы получать идеальные ответы с первого раза"
+]
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -18,65 +28,60 @@ def load_history():
 
 def save_history(history):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(history[-500:], f, ensure_ascii=False, indent=2)
+        json.dump(history[-100:], f, ensure_ascii=False, indent=2)
 
-def rewrite_post(title, summary):
+def generate_post(topic, recent_titles):
     client = Groq(api_key=GROQ_API_KEY)
-    prompt = f"""
-    Ты — автор популярного Telegram-канала «НейроБаза | ИИ новости».
-    Переведи и перепиши это открытие/новость из мира искусственного интеллекта в живой, захватывающий и понятный пост для Telegram на русском языке.
+    avoid_text = "\n".join(recent_titles[-15:]) if recent_titles else "Пока постов не было"
     
-    Правила:
-    1. Цепляющий заголовок с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
-    2. Суть простым языком («на пальцах») в 2–3 коротких абзацах, без сложных терминов.
-    3. 1 абзац с выводом: как это изменит технологии или пригодится обычным людям в будущем.
-    4. Используй только HTML-теги <b></b> и <i></i>. Не используй ** или #.
-    5. Длина поста: 500–850 символов. Без хэштегов и ссылок в конце.
+    prompt = f"""
+    Ты — главный редактор популярного Telegram-канала «НейроБаза | ИИ новости».
+    Напиши уникальный, практичный и увлекательный пост для подписчиков на тему:
+    «{topic}»
 
-    Заголовок: {title}
-    Описание: {summary}
+    НЕ повторяй темы и заголовки этих недавних постов:
+    {avoid_text}
+
+    Правила оформления:
+    1. Сделай цепляющий заголовок с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
+    2. Пиши живым, простым языком («на пальцах»), без воды и канцелярита. Разбей текст на 3–4 коротких абзаца или удобный список.
+    3. Дай реальную пользу: конкретный инструмент, совет или пример промпта (если уместно, выдели промпт тегом <code>текст промпта</code>, чтобы его можно было скопировать в один клик).
+    4. Используй ТОЛЬКО HTML-теги <b></b>, <i></i> и <code></code>. Категорически запрещено использовать Markdown (** или #).
+    5. Длина поста: 600–950 символов. В конце не добавляй хэштеги и ссылки.
     """
+    
     chat_completion = client.chat.completions.create(
         messages=[{"role": "user", "content": prompt}],
         model="llama-3.3-70b-versatile",
-        temperature=0.7,
+        temperature=0.85,
     )
     return chat_completion.choices[0].message.content.strip()
 
 def send_to_telegram(text):
     url = f"https://telegram.org{TG_TOKEN}/sendMessage"
-    payload = {"chat_id": CHANNEL_ID, "text": text, "parse_mode": "HTML"}
-    response = requests.post(url, json=payload)
+    payload = {
+        "chat_id": CHANNEL_ID,
+        "text": text,
+        "parse_mode": "HTML"
+    }
+    response = requests.post(url, json=payload, timeout=20)
     if not response.ok:
-        print(f"Ошибка Telegram: {response.text}")
+        print(f"Ошибка Telegram API: {response.text}")
     response.raise_for_status()
 
 def main():
     history = load_history()
-    url = "http://arxiv.org"
-    print("Скачиваю свежие данные из arXiv AI...")
+    topic = random.choice(TOPICS)
+    print(f"Выбрана рубрика: {topic}")
     
-    xml_data = urllib.request.urlopen(url, timeout=20).read()
-    root = ET.fromstring(xml_data)
-    ns = {"atom": "http://w3.org"}
-    entries = root.findall("atom:entry", ns)
-    print(f"Получено записей: {len(entries)}")
-
-    for entry in entries:
-        entry_id = entry.find("atom:id", ns).text.strip()
-        title = entry.find("atom:title", ns).text.strip().replace("\n", " ")
-        summary = entry.find("atom:summary", ns).text.strip().replace("\n", " ")
-
-        if entry_id in history:
-            continue
-
-        print(f"Публикую: {title}")
-        post_text = rewrite_post(title, summary[:1500])
-        send_to_telegram(post_text)
-        history.append(entry_id)
-        save_history(history)
-        print("ГОТОВО! Пост отправлен в Telegram!")
-        return
+    post_text = generate_post(topic, history)
+    first_line = post_text.split("\n")[0]
+    print(f"Сгенерирован пост: {first_line}")
+    
+    send_to_telegram(post_text)
+    history.append(first_line)
+    save_history(history)
+    print("УСПЕХ! Пост опубликован в Telegram!")
 
 if __name__ == "__main__":
     main()
