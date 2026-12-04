@@ -1,6 +1,7 @@
 import os
 import json
 import random
+import urllib.parse
 import requests
 from groq import Groq
 
@@ -41,7 +42,7 @@ def get_working_model(client):
                 return m_id
     return text_models[0]
 
-def generate_post(topic, recent_titles):
+def generate_post_and_image_prompt(topic, recent_titles):
     client = Groq(api_key=GROQ_API_KEY)
     model_name = get_working_model(client)
     print("Использую модель: " + model_name)
@@ -56,12 +57,13 @@ def generate_post(topic, recent_titles):
     НЕ повторяй темы и заголовки этих недавних постов:
     {avoid_text}
 
-    Правила оформления:
+    Правила оформления поста:
     1. Сделай цепляющий заголовок с 1 подходящим эмодзи в начале (выдели жирным через <b>заголовок</b>).
-    2. Пиши живым, простым языком («на пальцах»), без воды и канцелярита. Разбей текст на 3–4 коротких абзаца или удобный список.
+    2. Пиши живым, простым языком («на пальцах»), без воды и канцелярита. Разбей текст на 3 коротких абзаца.
     3. Дай реальную пользу: конкретный инструмент, совет или пример промпта (выдели промпт тегом <code>текст промпта</code>).
-    4. Используй ТОЛЬКО HTML-теги <b></b>, <i></i> и <code></code>. Категорически запрещено использовать Markdown (** или #).
-    5. Длина поста: 600–950 символов. В конце не добавляй хэштеги и ссылки.
+    4. Используй ТОЛЬКО HTML-теги <b></b>, <i></i> и <code></code>. Запрещено использовать Markdown (** или #).
+    5. ВАЖНО: Длина всего текста поста должна быть строго 550–800 символов (чтобы поместиться в подпись к картинке в Telegram). Без хэштегов и ссылок в конце.
+    6. В самом конце с новой строки добавь разделитель ===IMAGE=== и напиши короткий промпт на АНГЛИЙСКОМ языке (8–12 слов) для генерации красивой, стильной, футуристичной иллюстрации к этому посту (например: futuristic neon brain glowing with data streams, digital art, 4k).
     """
     
     chat_completion = client.chat.completions.create(
@@ -69,17 +71,50 @@ def generate_post(topic, recent_titles):
         model=model_name,
         temperature=0.85,
     )
-    return chat_completion.choices[0].message.content.strip()
+    full_response = chat_completion.choices[0].message.content.strip()
+    
+    if "===IMAGE===" in full_response:
+        parts = full_response.split("===IMAGE===")
+        post_text = parts[0].strip()
+        image_prompt = parts[1].strip().replace("\n", " ")
+    else:
+        post_text = full_response
+        image_prompt = "futuristic artificial intelligence glowing neon technology abstract digital art"
+        
+    return post_text, image_prompt
 
-def send_to_telegram(text):
-    print("Длина токена TG_TOKEN:", len(TG_TOKEN))
-    print("Есть ли двоеточие в токене:", ":" in TG_TOKEN)
-    print("Начинается ли токен с http или @:", TG_TOKEN.startswith(("http", "@", "/")))
+def download_image(image_prompt):
+    encoded_prompt = urllib.parse.quote(image_prompt)
+    seed = random.randint(1, 999999)
+    image_url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&seed={seed}&nologo=true"
+    print("Генерирую картинку по запросу: " + image_prompt)
     
+    resp = requests.get(image_url, timeout=45)
+    if resp.ok and len(resp.content) > 5000:
+        with open("post_image.jpg", "wb") as f:
+            f.write(resp.content)
+        return True
+    return False
+
+def send_to_telegram(text, has_image):
     host = "api.telegram.org"
-    path = f"/bot{TG_TOKEN}/sendMessage"
-    url = f"https://{host}{path}"
     
+    # Если есть картинка и текст не длиннее 1000 символов — отправляем фото с подписью
+    if has_image and len(text) <= 1000:
+        url = f"https://{host}/bot{TG_TOKEN}/sendPhoto"
+        with open("post_image.jpg", "rb") as photo:
+            response = requests.post(
+                url,
+                data={"chat_id": CHANNEL_ID, "caption": text, "parse_mode": "HTML"},
+                files={"photo": photo},
+                timeout=30
+            )
+        if response.ok:
+            return
+        print("Не удалось отправить фото, пробую текстом: " + response.text)
+
+    # Запасной вариант: отправка только текстом
+    url = f"https://{host}/bot{TG_TOKEN}/sendMessage"
     payload = {
         "chat_id": CHANNEL_ID,
         "text": text,
@@ -95,14 +130,26 @@ def main():
     topic = random.choice(TOPICS)
     print("Выбрана рубрика: " + topic)
     
-    post_text = generate_post(topic, history)
+    post_text, image_prompt = generate_post_and_image_prompt(topic, history)
     first_line = post_text.split("\n")[0]
     print("Сгенерирован пост: " + first_line)
     
-    send_to_telegram(post_text)
+    has_image = False
+    try:
+        has_image = download_image(image_prompt)
+        print("Картинка успешно создана:", has_image)
+    except Exception as e:
+        print("Ошибка генерации картинки (пост выйдет текстом):", e)
+    
+    send_to_telegram(post_text, has_image)
+    
+    # Удаляем временный файл картинки, чтобы не засорять репозиторий
+    if os.path.exists("post_image.jpg"):
+        os.remove("post_image.jpg")
+        
     history.append(first_line)
     save_history(history)
-    print("УСПЕХ! Пост опубликован в Telegram!")
+    print("УСПЕХ! Пост с картинкой опубликован в Telegram!")
 
 if __name__ == "__main__":
     main()
